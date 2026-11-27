@@ -1,0 +1,5 @@
+* text=auto eol=lf
+vendor/** -text
+tests/fixtures/** -text
+*.png binary
+*.wasm binary

@@ -1,0 +1,16 @@
+{
+  "name": "local-convert",
+  "version": "1.0.0",
+  "description": "Universal file converter that runs entirely in the browser. Nothing is uploaded.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "start": "python tests/serve.py 8765 /local-convert",
+    "test": "node --test",
+    "smoke": "python tests/smoke.py",
+    "screenshots": "python tests/smoke.py --shots",
+    "fixtures": "node tests/make-fixtures.mjs && python tests/make-fixtures.py",
+    "formats": "node tools/list-formats.mjs"
+  }
+}
