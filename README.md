@@ -13,6 +13,52 @@ Live: https://shdr-group.github.io/local-convert/
   <img src="docs/ready-mobile-dark.png" alt="Ready to convert, dark theme" width="240">
 </p>
 
+## Document scanner
+
+Open **Scan** at the top (or go straight to `#scan`, e.g.
+`https://shdr-group.github.io/local-convert/#scan`) to turn phone photos of
+paper into clean PDFs, still without uploading anything.
+
+<p>
+  <img src="docs/scan-corners-light.png" alt="Adjusting the detected page corners" width="240">
+  <img src="docs/scan-pages-dark.png" alt="Scanned pages with filters, dark theme" width="240">
+</p>
+
+1. **Take photo** (opens the back camera on a phone) or **Choose from gallery**
+   (several photos at once). On a computer, the file picker, drag and drop and
+   Ctrl+V paste work too. HEIC and TIFF photos are converted first; EXIF
+   orientation is honoured.
+2. The page is **found automatically** and outlined. Drag the four corner
+   handles (mouse, touch with a magnifier, or arrow keys; Shift for bigger steps),
+   or press **Full image**. When nothing plausible is found the outline starts at
+   the whole photo, slightly inset, and the app says so.
+3. The page is **straightened** (perspective correction with a homography and
+   bilinear sampling, in a Worker). Its proportions are recovered from the
+   perspective itself, so an A4 sheet photographed at an angle comes out as A4;
+   the long side is capped at 2400 px.
+4. **Filters** per page, with a live preview: Original, **Enhanced** (default:
+   background flattening and white balance, so paper turns white, shadows and
+   colour casts fade and text stays crisp), Grayscale, Black & white (adaptive
+   threshold). Rotate left/right.
+5. **Several pages**: add more, reorder, delete, re-adjust a page's corners.
+6. **Save** as one PDF (A4, US Letter or fit to image; margins none or 10 mm;
+   JPEG quality) or as separate JPEG/PNG images (a ZIP when there are several).
+   Files are named `scan-YYYY-MM-DD.pdf`. Pages are re-encoded from pixels, so no
+   EXIF/GPS data is kept. Nothing is added to the pages. The export choices are
+   remembered in this browser.
+
+How the detection works and where it fails: it is a small, readable algorithm
+in `src/scan/detect.js` (no machine learning). On a copy of about 320 px it
+scores pixels as "bright and grey", blurs, splits with Otsu's threshold, keeps
+the largest connected region, fills its holes (the text), takes the convex hull,
+reduces it to four corners and sharpens them by intersecting the straight sides.
+The result is accepted only if it is convex, covers at least 20% of the photo,
+fills its outline and has sane angles. It works well for a light sheet on a
+darker, less saturated background. It struggles with white paper on a white
+table, pages that run off the edge of the photo, strongly curved pages (books),
+busy backgrounds with large bright objects touching the page, and very low
+light. In those cases you drag the corners.
+
 ## Privacy promise
 
 - Files are read and converted locally. The app makes **no network requests**
@@ -173,6 +219,15 @@ src/registry.js            converter registry and route finding (direct or one h
 src/run.js                 runs a route: Worker or main thread, progress, errors
 src/worker.js              module Worker that runs converters off the main thread
 src/libs.js                lazy loader for vendor/ libraries
+src/dom.js                 tiny DOM helpers (createElement only) and icons
+src/scan/ui.js             scanner screens: photos, corner editor, pages, export
+src/scan/client.js         talks to the scan Worker (main-thread fallback)
+src/scan/worker.js         module Worker: decode, detect, warp, filter, PDF
+src/scan/process.js        canvas side of the scanner (decode, encode, pdf-lib)
+src/scan/detect.js         page detection (pure, typed arrays)
+src/scan/geometry.js       homography, perspective warp, page proportions (pure)
+src/scan/filters.js        Enhanced / Grayscale / Black & white filters (pure)
+src/scan/layout.js         where a page image goes on a PDF page (pure)
 src/converters/*.js        one module per family; each registers itself
 src/lib/*.js               pure helpers (CSV, HTML, XML, encodings, header checks)
 vendor/                    unmodified third-party files, one folder per name-version
@@ -252,7 +307,8 @@ three languages.
 
 ```sh
 node --test                 # unit tests: detection, registry routes and chaining,
-                            # names, limits, tables, text, data, DOCX, PDF tools, ZIP
+                            # names, limits, tables, text, data, DOCX, PDF tools, ZIP,
+                            # scanner geometry, page detection, filters, PDF layout
 python tests/smoke.py       # browser smoke test (Playwright + Edge/Chrome)
 python tests/smoke.py --shots   # ... and screenshots into docs/
 node tools/list-formats.mjs --check   # README table is up to date (also a unit test)
@@ -265,6 +321,13 @@ DOCX → TXT, files → ZIP, images → one PDF, PDF merge, TIFF/SVG/AVIF/GIF/BM
 inputs, ZIP extraction, zip and pixel bombs, a damaged HEIC, WAV → MP3, WebM → MP4
 and WebM → GIF, the three languages, offline use, and that there are no requests
 outside the site and no console errors or CSP violations.
+For the scanner it generates synthetic phone photos (`tests/scan_photo.py`: a
+page with text projected by a pinhole camera onto a textured table, with a
+shadow and noise, one stored sideways with EXIF orientation), checks the
+detected corners against the truth, drags a corner with the mouse and the
+keyboard, exports 1- and 2-page PDFs (A4, one image per page, no camera data),
+renders the PDF back to PNG, exports JPEGs in a ZIP without EXIF, and runs the
+scanner offline. `--shots` also writes `docs/scan-*.png`.
 It needs `pip install playwright pillow pypdf` and a local Edge or Chrome
 (or `python -m playwright install chromium`).
 
@@ -290,3 +353,7 @@ and sources: [vendor/THIRD-PARTY-NOTICES.md](vendor/THIRD-PARTY-NOTICES.md).
 
 MIT, Copyright (c) 2026 SHDR PARTS. See [LICENSE](LICENSE).
 Third-party files in `vendor/` keep their own licences.
+
+The SHDR name and logo (`icons/shdr-mark.png`, shown in the site footer) are
+trademarks of SHDR PARTS and are not covered by the MIT licence. Forks should
+replace `icons/shdr-mark.png` and the "Made by SHDR" footer link with their own.

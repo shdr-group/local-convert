@@ -10,27 +10,11 @@ import { t, pick, setLang, getLang, initialLang, LANGS } from './i18n.js';
 import { formatBytes, LIMITS, sanitizeName } from './util.js';
 import { loadLib } from './libs.js';
 import { packZip } from './converters/archive.js';
+import { h, icon, store } from './dom.js';
+import { initScan } from './scan/ui.js';
 
 // ---------- small DOM helpers
 const $ = (sel) => document.querySelector(sel);
-function h(tag, props = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k === 'class') el.className = v;
-    else if (k === 'text') el.textContent = v;
-    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
-    else if (k === 'dataset') Object.assign(el.dataset, v);
-    else if (k in el && typeof v !== 'string') el[k] = v;
-    else el.setAttribute(k, v === true ? '' : String(v));
-  }
-  for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : String(c));
-  return el;
-}
-const store = {
-  get(k) { try { return localStorage.getItem('lc.' + k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem('lc.' + k, v); } catch { /* private mode */ } },
-};
 const announce = (msg) => { const r = $('#live'); if (r) { r.textContent = ''; setTimeout(() => { r.textContent = msg; }, 50); } };
 
 // ---------- state
@@ -543,25 +527,6 @@ function renderFormatsTable() {
   box.replaceChildren(...out);
 }
 
-// ---------- icons (static paths, no file data)
-const ICONS = {
-  x: 'M6 6l12 12M18 6L6 18',
-  up: 'M12 19V5M5 12l7-7 7 7',
-  down: 'M12 5v14M5 12l7 7 7-7',
-  download: 'M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14',
-};
-function icon(name) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('class', 'icon');
-  const p = document.createElementNS(ns, 'path');
-  p.setAttribute('d', ICONS[name]);
-  svg.append(p);
-  return svg;
-}
-
 // ---------- language and theme
 function applyLanguage(lang) {
   setLang(lang);
@@ -576,6 +541,7 @@ function applyLanguage(lang) {
   }
   applyTheme(currentTheme);
   $('#opts').dataset.sig = '';
+  if (scan) scan.render();
   if (!$('#formats').open) $('#fmt-list').dataset.lang = '';
   else renderFormatsTable();
   render();
@@ -623,22 +589,24 @@ function init() {
   picker.addEventListener('change', () => { addFiles(picker.files); picker.value = ''; });
 
   let depth = 0;
-  const zone = $('#drop');
-  document.addEventListener('dragenter', (e) => { if (hasFiles(e)) { depth++; zone.classList.add('over'); } });
-  document.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) zone.classList.remove('over'); });
+  const zone = () => (scanActive() ? $('#scan-drop') : $('#drop'));
+  document.addEventListener('dragenter', (e) => { if (hasFiles(e)) { depth++; zone().classList.add('over'); } });
+  document.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) zone().classList.remove('over'); });
   document.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
   document.addEventListener('drop', (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault();
     depth = 0;
-    zone.classList.remove('over');
-    addFiles(e.dataTransfer.files);
+    zone().classList.remove('over');
+    if (scanActive()) scan.addFiles(e.dataTransfer.files);
+    else addFiles(e.dataTransfer.files);
   });
   document.addEventListener('paste', (e) => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
     const files = [...(e.clipboardData?.files || [])];
     if (!files.length) return;
     e.preventDefault();
+    if (scanActive()) { scan.addFiles(files); return; }
     const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
     addFiles(files.map((f, i) => (f.name && f.name !== 'image.png' ? f : new File([f], `${t('pasted')}-${stamp}${i ? '-' + (i + 1) : ''}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/[^a-z0-9]/g, '')}`, { type: f.type }))));
   });
@@ -648,12 +616,36 @@ function init() {
   $('#dlall').addEventListener('click', downloadAll);
   $('#formats').addEventListener('toggle', () => { if ($('#formats').open) renderFormatsTable(); });
 
+  scan = initScan({ announce, errorText });
+  window.addEventListener('hashchange', () => showView(true));
+  showView(false);
   applyLanguage(lang);
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:' && !new URLSearchParams(location.search).has('nosw')) {
     navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => { /* offline support is optional */ });
   }
   document.documentElement.classList.add('ready');
+}
+
+// ---------- Convert | Scan modes (deep link: #scan)
+// Other fragments (the skip link's #main) keep the current view.
+let scan = null;
+let view = 'convert';
+const scanActive = () => view === 'scan';
+function showView(userAction) {
+  const hash = location.hash;
+  const next = hash === '#scan' ? 'scan' : hash === '#convert' || hash === '' ? 'convert' : view;
+  if (userAction && next === view) return;
+  view = next;
+  const isScan = scanActive();
+  $('#convert-view').hidden = isScan;
+  $('#scan-view').hidden = !isScan;
+  for (const a of document.querySelectorAll('.modes a')) {
+    if ((a.dataset.view === 'scan') === isScan) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  if (isScan) scan.show();
+  if (userAction) window.scrollTo(0, 0);
 }
 
 const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');

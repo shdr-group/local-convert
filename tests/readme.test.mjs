@@ -17,6 +17,7 @@ test('service worker precaches every app module', () => {
     ...readdirSync(root('src')).filter((f) => f.endsWith('.js')).map((f) => `src/${f}`),
     ...readdirSync(root('src/lib')).map((f) => `src/lib/${f}`),
     ...readdirSync(root('src/converters')).map((f) => `src/converters/${f}`),
+    ...readdirSync(root('src/scan')).map((f) => `src/scan/${f}`),
   ];
   for (const f of files) assert.ok(sw.includes(`'${f}'`), `${f} missing from sw.js SHELL`);
 });
@@ -26,6 +27,7 @@ test('no forbidden runtime patterns in app code', () => {
     ...readdirSync(root('src')).filter((f) => f.endsWith('.js')).map((f) => `src/${f}`),
     ...readdirSync(root('src/lib')).map((f) => `src/lib/${f}`),
     ...readdirSync(root('src/converters')).map((f) => `src/converters/${f}`),
+    ...readdirSync(root('src/scan')).map((f) => `src/scan/${f}`),
   ];
   for (const f of files) {
     const src = readFileSync(root(f), 'utf8');
@@ -35,4 +37,15 @@ test('no forbidden runtime patterns in app code', () => {
   const html = readFileSync(root('index.html'), 'utf8');
   assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/.test(html), 'no inline scripts');
   assert.ok(/default-src 'self'/.test(html));
+  assert.ok(!/\sstyle=/.test(html), 'no inline style attributes');
+});
+
+test('every UI string exists in English, Uzbek and Russian', async () => {
+  const { STRINGS } = await import('../src/i18n.js');
+  const keys = (o) => Object.keys(o).sort().join('|');
+  assert.equal(keys(STRINGS.uz), keys(STRINGS.en));
+  assert.equal(keys(STRINGS.ru), keys(STRINGS.en));
+  for (const k of Object.keys(STRINGS.en).filter((k) => k.startsWith('scan.'))) {
+    for (const l of ['en', 'uz', 'ru']) assert.ok(STRINGS[l][k], `${l}: ${k}`);
+  }
 });

@@ -6,7 +6,7 @@
 //   place): cache first, cached the first time a converter needs them.
 // Only same-origin GET requests are handled; nothing else is ever fetched.
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const SHELL_CACHE = `lc-shell-${VERSION}`;
 const VENDOR_CACHE = 'lc-vendor-v1';
 
@@ -17,6 +17,7 @@ const SHELL = [
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',
+  'icons/shdr-mark.png',
   'src/app.js',
   'src/worker.js',
   'src/formats.js',
@@ -25,6 +26,7 @@ const SHELL = [
   'src/i18n.js',
   'src/util.js',
   'src/libs.js',
+  'src/dom.js',
   'src/lib/encoding.js',
   'src/lib/html.js',
   'src/lib/inspect.js',
@@ -43,6 +45,14 @@ const SHELL = [
   'src/converters/docx.js',
   'src/converters/archive.js',
   'src/converters/media.js',
+  'src/scan/ui.js',
+  'src/scan/client.js',
+  'src/scan/worker.js',
+  'src/scan/process.js',
+  'src/scan/detect.js',
+  'src/scan/geometry.js',
+  'src/scan/filters.js',
+  'src/scan/layout.js',
 ];
 
 self.addEventListener('install', (event) => {
